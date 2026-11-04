@@ -440,8 +440,9 @@ class Items
      */
     public function addDiscounts($couponCode)
     {
-        if (false === $this->discountsPerItem) {
-            return;
+        // Separate discount rows are only for "Discounts per Item: No"; with "Yes" the rows carry the discount
+        if ($this->discountsPerItem) {
+            return $this;
         }
 
         foreach ($this->_discounts as $discount) {

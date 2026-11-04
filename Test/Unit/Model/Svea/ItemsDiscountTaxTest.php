@@ -60,7 +60,28 @@ class ItemsDiscountTaxTest extends TestCase
         $this->assertSame($items, $items->validateTotals($grandTotal));
     }
 
-    private function makeItems(): Items
+    #[DataProvider('taxSetupProvider')]
+    public function testDiscountRowMatchesGrandTotalWithoutDiscountsPerItem(
+        array $amounts,
+        float $grandTotal,
+        int $expectedDiscount
+    ): void {
+        // "Discounts per Item: No": one discount row per VAT rate instead of a discount on each row
+        $items = $this->makeItems(false);
+        $items->addItems([$this->makeQuoteItem($amounts)]);
+        $items->addDiscounts('SUMMER10');
+
+        $discountRows = array_values(array_filter(
+            $items->getCart(),
+            fn ($row) => str_starts_with((string)$row->getArticleNumber(), 'discount')
+        ));
+        $this->assertCount(1, $discountRows);
+        $this->assertEquals(-$expectedDiscount, $discountRows[0]->getUnitPrice());
+
+        $this->assertSame($items, $items->validateTotals($grandTotal));
+    }
+
+    private function makeItems(bool $discountsPerItem = true): Items
     {
         $helper = $this->createStub(Data::class);
         $helper->method('getMaximumAmountDiff')->willReturn(0);
@@ -72,7 +93,7 @@ class ItemsDiscountTaxTest extends TestCase
             $this->createStub(GiftCard::class)
         );
         $property = new \ReflectionProperty(Items::class, 'discountsPerItem');
-        $property->setValue($items, true);
+        $property->setValue($items, $discountsPerItem);
 
         return $items;
     }
