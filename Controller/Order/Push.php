@@ -13,6 +13,7 @@ use Svea\Checkout\Model\CheckoutException;
 use Svea\Checkout\Model\Client\ClientException;
 use Svea\Checkout\Model\Client\DTO\GetOrderResponse;
 use Svea\Checkout\Model\PushRepository;
+use Svea\Checkout\Service\SveaOrderQuoteMatcher;
 
 class Push extends Checkout implements CsrfAwareActionInterface
 {
@@ -87,6 +88,19 @@ class Push extends Checkout implements CsrfAwareActionInterface
         }
 
         return $lockManager;
+    }
+
+    /**
+     * @return SveaOrderQuoteMatcher
+     */
+    private function getQuoteMatcher(): SveaOrderQuoteMatcher
+    {
+        $quoteMatcher = $this->sveaCheckoutContext->getServiceContainer('controller:order:push')['quoteMatcher'] ?? null;
+        if (!$quoteMatcher instanceof SveaOrderQuoteMatcher) {
+            throw new \LogicException('The controller:order:push service container in di.xml has no quoteMatcher.');
+        }
+
+        return $quoteMatcher;
     }
 
     /**
@@ -238,6 +252,17 @@ class Push extends Checkout implements CsrfAwareActionInterface
             // compare the hashes, so no one tries to create an order without our permission
             if (!is_string($sveaHash) || $sveaHash === '' || !hash_equals((string)$quote->getSveaHash(), $sveaHash)) {
                 throw new \Exception("invalid svea hash, order might have been updated");
+            }
+
+            // the cart may have changed after Svea's validation callback, without the Svea order being updated
+            $mismatches = $this->getQuoteMatcher()->getMismatches($quote, $sveaOrder);
+            if ($mismatches) {
+                throw new \Exception(sprintf(
+                    'Quote %s does not match Svea order %s: %s. Order not created, check the Svea order.',
+                    $quote->getId(),
+                    $sveaOrder->getOrderId(),
+                    implode('; ', $mismatches)
+                ));
             }
 
         } catch (\Exception $e) {

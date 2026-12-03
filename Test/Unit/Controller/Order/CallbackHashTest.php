@@ -21,6 +21,7 @@ use Svea\Checkout\Model\Client\DTO\GetOrderResponse;
 use Svea\Checkout\Model\Client\DTO\MerchantDataResponse;
 use Svea\Checkout\Model\PushRepository;
 use Svea\Checkout\Model\PushRepositoryFactory;
+use Svea\Checkout\Service\SveaOrderQuoteMatcher;
 
 /**
  * SC-303: Push and ValidateOrder compare the callback hash in constant time and refuse
@@ -99,6 +100,18 @@ class CallbackHashTest extends TestCase
             ->onlyMethods(['loadQuote', 'placeOrder'])
             ->getMock();
         $push->method('loadQuote')->with(self::QUOTE_ID)->willReturn($this->makeQuote($quoteHash));
+
+        // SC-325: the quote matches the Svea order, only the hash decides here
+        $quoteMatcher = $this->createStub(SveaOrderQuoteMatcher::class);
+        $quoteMatcher->method('getMismatches')->willReturn([]);
+        $context = $this->createStub(CheckoutContext::class);
+        $context->method('getServiceContainer')
+            ->willReturnMap([['controller:order:push', ['quoteMatcher' => $quoteMatcher]]]);
+        $class = new \ReflectionClass($push);
+        while (!$class->hasProperty('sveaCheckoutContext')) {
+            $class = $class->getParentClass();
+        }
+        $class->getProperty('sveaCheckoutContext')->setValue($push, $context);
 
         return $push;
     }
