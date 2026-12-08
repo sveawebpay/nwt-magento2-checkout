@@ -2,11 +2,17 @@
 
 namespace Svea\Checkout\Test\Unit\Service;
 
+use Magento\Catalog\Helper\Product\Configuration;
 use Magento\Quote\Model\Quote;
+use Magento\Quote\Model\Quote\Item;
+use Magento\Tax\Model\Calculation;
 use PHPUnit\Framework\TestCase;
+use Svea\Checkout\Helper\Data;
+use Svea\Checkout\Helper\GiftCard;
 use Svea\Checkout\Model\Client\DTO\GetOrderResponse;
 use Svea\Checkout\Model\Client\DTO\Order\OrderRow;
 use Svea\Checkout\Model\Svea\Items;
+use Svea\Checkout\Model\Svea\ItemsFactory;
 use Svea\Checkout\Service\SveaOrderQuoteMatcher;
 
 /**
@@ -100,6 +106,51 @@ class SveaOrderQuoteMatcherTest extends TestCase
         $this->assertSame([], $this->makeMatcher([['sku-a', 100, 10000]])->getMismatches($quote, $sveaOrder));
     }
 
+    public function testRealItemsRowsMatchTheRowsSentToSvea(): void
+    {
+        // The rows are built like the rows sent to Svea: duplicate SKUs get the quote item id as suffix
+        $quoteItems = [
+            $this->makeQuoteItem(5, 'TSHIRT', 1, 125),
+            $this->makeQuoteItem(6, 'TSHIRT', 2, 150),
+            $this->makeQuoteItem(7, 'MUG', 3, 50),
+        ];
+        $quote = $this->makeQuote('SEK', 575.00, $quoteItems);
+        $sveaOrder = $this->makeSveaOrder('SEK', 575.00, [
+            ['TSHIRT-5', 100, 12500],
+            ['TSHIRT-6', 200, 15000],
+            ['MUG', 300, 5000],
+        ]);
+
+        $this->assertSame([], $this->makeMatcherWithRealItems()->getMismatches($quote, $sveaOrder));
+    }
+
+    public function testEachCheckUsesANewItemsInstance(): void
+    {
+        $factory = $this->createMock(ItemsFactory::class);
+        $factory->expects($this->exactly(2))->method('create')
+            ->willReturnCallback(fn () => $this->makeItems());
+        $matcher = new SveaOrderQuoteMatcher($factory);
+
+        $first = $this->makeQuote('SEK', 10.00, [$this->makeQuoteItem(1, 'FIRST', 1, 10)]);
+        $second = $this->makeQuote('SEK', 20.00, [$this->makeQuoteItem(2, 'SECOND', 1, 20)]);
+
+        $this->assertSame([], $matcher->getMismatches($first, $this->makeSveaOrder('SEK', 10.00, [['FIRST', 100, 1000]])));
+        // Rows of the first check must not leak into the second
+        $this->assertSame([], $matcher->getMismatches($second, $this->makeSveaOrder('SEK', 20.00, [['SECOND', 100, 2000]])));
+    }
+
+    public function testEmptyQuoteBuildsNoRows(): void
+    {
+        $factory = $this->createMock(ItemsFactory::class);
+        $factory->expects($this->never())->method('create');
+
+        $quote = $this->makeQuote('SEK', 0.00, []);
+        $sveaOrder = $this->makeSveaOrder('SEK', 100.00, [['sku-a', 100, 10000]]);
+
+        // Only the grand total differs: a product missing from the quote is caught there
+        $this->assertSame(['grand total 0, Svea order 100'], (new SveaOrderQuoteMatcher($factory))->getMismatches($quote, $sveaOrder));
+    }
+
     /**
      * @param array<array{0: string, 1: int, 2: int}> $quoteRows article number, quantity (x100), unit price (x100)
      */
@@ -110,20 +161,67 @@ class SveaOrderQuoteMatcherTest extends TestCase
             $quoteRows
         );
         $items = $this->createStub(Items::class);
-        $items->method('getQuoteProductRows')->willReturn($rows);
+        $items->method('addItems')->willReturnSelf();
+        $items->method('getCart')->willReturn($rows);
+        $factory = $this->createStub(ItemsFactory::class);
+        $factory->method('create')->willReturn($items);
 
-        return new SveaOrderQuoteMatcher($items);
+        return new SveaOrderQuoteMatcher($factory);
     }
 
-    private function makeQuote(string $currency, float $grandTotal): Quote
+    private function makeMatcherWithRealItems(): SveaOrderQuoteMatcher
+    {
+        $factory = $this->createStub(ItemsFactory::class);
+        $factory->method('create')->willReturnCallback(fn () => $this->makeItems());
+
+        return new SveaOrderQuoteMatcher($factory);
+    }
+
+    private function makeItems(): Items
+    {
+        return new Items(
+            $this->createStub(Data::class),
+            $this->createStub(Configuration::class),
+            $this->createStub(Calculation::class),
+            $this->createStub(GiftCard::class)
+        );
+    }
+
+    /**
+     * @param Item[]|null $quoteItems null = one item (the rows come from the stubbed Items)
+     */
+    private function makeQuote(string $currency, float $grandTotal, ?array $quoteItems = null): Quote
     {
         $quote = $this->getMockBuilder(Quote::class)
             ->disableOriginalConstructor()
-            ->onlyMethods([])
+            ->onlyMethods(['getAllVisibleItems'])
             ->getMock();
+        $quote->method('getAllVisibleItems')->willReturn($quoteItems ?? [$this->createStub(Item::class)]);
         $quote->setData(['quote_currency_code' => $currency, 'grand_total' => $grandTotal]);
 
         return $quote;
+    }
+
+    private function makeQuoteItem(int $id, string $sku, float $qty, float $priceInclTax): Item
+    {
+        $item = $this->getMockBuilder(Item::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getId', 'getProduct', 'getChildren', 'getParentItem', 'isDeleted'])
+            ->getMock();
+        $item->method('getId')->willReturn($id);
+        $item->method('getChildren')->willReturn([]);
+        $item->method('getParentItem')->willReturn(null);
+        $item->method('isDeleted')->willReturn(false);
+        $item->setData([
+            'sku' => $sku,
+            'name' => $sku,
+            'product_type' => 'simple',
+            'qty' => $qty,
+            'price_incl_tax' => $priceInclTax,
+            'tax_percent' => 25,
+        ]);
+
+        return $item;
     }
 
     /**

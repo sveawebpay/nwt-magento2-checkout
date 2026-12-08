@@ -257,8 +257,8 @@ class Push extends Checkout implements CsrfAwareActionInterface
             // the cart may have changed after Svea's validation callback, without the Svea order being updated
             $mismatches = $this->getQuoteMatcher()->getMismatches($quote, $sveaOrder);
             if ($mismatches) {
-                throw new \Exception(sprintf(
-                    'Quote %s does not match Svea order %s: %s. Order not created, check the Svea order.',
+                throw new CheckoutException(__(
+                    'Quote %1 does not match Svea order %2: %3. Order not created, check the Svea order.',
                     $quote->getId(),
                     $sveaOrder->getOrderId(),
                     implode('; ', $mismatches)

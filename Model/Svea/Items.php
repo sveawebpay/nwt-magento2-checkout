@@ -884,30 +884,6 @@ class Items
     }
 
     /**
-     * The product rows the quote gives right now, built like the rows sent to Svea (same article numbers
-     * and quantities). Works on a copy, so the rows already collected on this instance are left alone.
-     *
-     * @param Quote $quote
-     * @return OrderRow[]
-     */
-    public function getQuoteProductRows(Quote $quote): array
-    {
-        $quoteItems = $quote->getAllVisibleItems();
-        if (!$quoteItems) {
-            return [];
-        }
-
-        $items = clone $this;
-        $items->_cart = [];
-        $items->_discounts = [];
-        $items->_maxvat = 0;
-        $items->_toInvoice = false;
-        $items->addItems($quoteItems);
-
-        return $items->_cart;
-    }
-
-    /**
      * @return array
      */
     public function getCart()

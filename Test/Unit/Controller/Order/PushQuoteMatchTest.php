@@ -11,6 +11,7 @@ use Svea\Checkout\Controller\Order\Push;
 use Svea\Checkout\Model\CheckoutContext;
 use Svea\Checkout\Model\Client\DTO\GetOrderResponse;
 use Svea\Checkout\Model\Client\DTO\MerchantDataResponse;
+use Svea\Checkout\Model\CheckoutException;
 use Svea\Checkout\Service\SveaOrderQuoteMatcher;
 
 /**
@@ -34,6 +35,7 @@ class PushQuoteMatchTest extends TestCase
         $controller = $this->makeController(['grand total 1999, Svea order 1']);
         $controller->expects($this->never())->method('placeOrder');
 
+        $this->expectException(CheckoutException::class);
         $this->expectExceptionMessage('Quote 12 does not match Svea order 9001: grand total 1999, Svea order 1.');
         $this->createMagentoOrder($controller);
     }
