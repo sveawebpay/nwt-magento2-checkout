@@ -88,12 +88,20 @@
                 </item>
                 <item name="controller:order:push" xsi:type="array">
                     <item name="lockManager" xsi:type="object">Magento\Framework\Lock\LockManagerInterface</item>
+                    <item name="quoteMatcher" xsi:type="object">Svea\Checkout\Service\SveaOrderQuoteMatcher\Proxy</item>
+                    <item name="refusedPaymentHandler" xsi:type="object">Svea\Checkout\Service\RefusedPaymentHandler\Proxy</item>
                 </item>
                 <item name="controller:order:validateorder" xsi:type="array">
                     <item name="productQty" xsi:type="object">Magento\CatalogInventory\Observer\ProductQty\Proxy</item>
                     <item name="stockValidator" xsi:type="object">Svea\Checkout\Service\StockValidator\Proxy</item>
+                    <item name="quoteFingerprint" xsi:type="object">Svea\Checkout\Service\QuoteFingerprint\Proxy</item>
                 </item>
             </argument>
+        </arguments>
+    </type>
+    <type name="Svea\Checkout\Service\RefusedPaymentHandler">
+        <arguments>
+            <argument name="logger" xsi:type="object">Svea\Checkout\Logger\Logger</argument>
         </arguments>
     </type>
     <type name="Svea\Checkout\Service\SveaRecurringInfo">

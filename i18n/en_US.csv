@@ -158,3 +158,4 @@
 "Title","Title"
 "Svea Checkout could not be started. Please try again or contact customer service.","Svea Checkout could not be started. Please try again or contact customer service."
 "The checkout could not be updated. Please try again or contact customer service.","The checkout could not be updated. Please try again or contact customer service."
+"We have received your payment (Svea order %1), but your cart was changed during the payment, so we could not complete the order automatically. Our customer service will contact you. Please do not pay again.","We have received your payment (Svea order %1), but your cart was changed during the payment, so we could not complete the order automatically. Our customer service will contact you. Please do not pay again."

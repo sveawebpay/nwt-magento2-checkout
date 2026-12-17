@@ -6,6 +6,7 @@ use Magento\Framework\Exception\NoSuchEntityException;
 use Magento\Framework\App\ResponseInterface;
 use Magento\Framework\Exception\LocalizedException;
 use Svea\Checkout\Model\CheckoutException;
+use Svea\Checkout\Model\QuoteMismatchException;
 
 class Confirmation extends Push
 {
@@ -65,7 +66,8 @@ class Confirmation extends Push
         for ($i = 0; $i<4;$i++) {
             try {
                 $push = $this->pushRepo->get($sveaOrderId);
-                if ($push->getOrderId()) {
+                // stop waiting when the order is created, or was refused because the quote changed
+                if ($push->getOrderId() || $push->getError()) {
                    break;
                 }
             } catch (NoSuchEntityException $e) {
@@ -86,6 +88,11 @@ class Confirmation extends Push
             return $this->_redirect('*');
         }
 
+        // the order was refused because the quote changed after Svea's validation, but the payment went through
+        if (!$jofabLastOrderId && !$push->getOrderId() && $push->getError()) {
+            return $this->returnRefusedPayment($sveaOrderId, (string)$push->getErrorMsg());
+        }
+
         // if the push hasn't created an order yet, (we have waited 20 seconds), we will try to create the order here!
         if ($push->getOrderId()) {
             $lastOrderId = $push->getOrderId();
@@ -97,6 +104,8 @@ class Confirmation extends Push
                 if (!$lastOrderId) {
                     throw new LocalizedException(__('Could not create order'));
                 }
+            } catch (QuoteMismatchException $e) {
+                return $this->returnRefusedPayment($sveaOrderId, $e->getMessage());
             } catch (\Exception $e) {
                 $checkout->getLogger()->error(sprintf("Confirmation Error: Could not create order, push id: %s svea order id: %s. Error: %s", $push->getId(), $sveaOrderId, $e->getMessage()));
                 $this->messageManager->addErrorMessage(sprintf("Could not create order. Please contact the website admin, with this push id: %s and this order id: %s.", $push->getId(), $sveaOrderId));
@@ -156,6 +165,36 @@ class Confirmation extends Push
             ->load();
 
         return $orderCollection->count() ? $orderCollection->getFirstItem()->getId() : null;
+    }
+
+    /**
+     * The shopper has paid, but the Magento order was refused because the cart changed during the payment.
+     * Never send the shopper back to the checkout: that would invite a second payment for the changed cart.
+     *
+     * @param int|string $sveaOrderId
+     * @param string $reason
+     * @return ResponseInterface
+     */
+    private function returnRefusedPayment($sveaOrderId, string $reason)
+    {
+        $this->getSveaCheckout()->getLogger()->error(sprintf(
+            'Confirmation: Svea order %s is paid, but the Magento order was refused: %s',
+            $sveaOrderId,
+            $reason
+        ));
+
+        // unset our checkout sessions and drop the changed quote, like after a successful order
+        $this->getSveaCheckout()->getRefHelper()->unsetSessions(true, true);
+        $session = $this->getCheckoutSession();
+        $session->clearHelperData();
+        $session->clearQuote()->clearStorage();
+
+        $this->messageManager->addWarningMessage(__(
+            'We have received your payment (Svea order %1), but your cart was changed during the payment, so we could not complete the order automatically. Our customer service will contact you. Please do not pay again.',
+            $sveaOrderId
+        ));
+
+        return $this->_redirect('checkout/cart');
     }
 
     /**
