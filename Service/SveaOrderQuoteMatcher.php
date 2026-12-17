@@ -4,29 +4,32 @@ namespace Svea\Checkout\Service;
 
 use Magento\Quote\Model\Quote;
 use Svea\Checkout\Model\Client\DTO\GetOrderResponse;
-use Svea\Checkout\Model\Svea\ItemsFactory;
 
 /**
  * Checks that the quote still matches the Svea order the customer paid, right before the Magento order
  * is created from it. Svea's validation callback runs once, before the payment, and the cart can be
  * changed after that (another tab, currency switch) without the Svea order being updated.
  *
- * The row check is one-way: every quote product must be in the Svea order with the same quantity and unit
- * price. A product removed from the cart (or left only in the Svea order) is caught by the grand total.
+ * Three checks: the currency and the grand total against the Svea order, and the cart against the
+ * fingerprint ValidateOrder stored when Svea's validation accepted it. The fingerprint catches changes
+ * that keep the grand total (swapped item, changed quantity or price offset by a discount).
+ *
+ * Quotes validated before the fingerprint existed have none stored: for them only the currency and the
+ * grand total are checked, so orders in progress during the deploy are not refused.
  */
 class SveaOrderQuoteMatcher
 {
     /**
-     * @var ItemsFactory
+     * @var QuoteFingerprint
      */
-    private $itemsFactory;
+    private $quoteFingerprint;
 
     /**
-     * @param ItemsFactory $itemsFactory A new Items per check: Items is a stateful shared service
+     * @param QuoteFingerprint $quoteFingerprint
      */
-    public function __construct(ItemsFactory $itemsFactory)
+    public function __construct(QuoteFingerprint $quoteFingerprint)
     {
-        $this->itemsFactory = $itemsFactory;
+        $this->quoteFingerprint = $quoteFingerprint;
     }
 
     /**
@@ -52,38 +55,11 @@ class SveaOrderQuoteMatcher
             $mismatches[] = sprintf('grand total %s, Svea order %s', $quoteTotal, $sveaTotal ?? 'missing');
         }
 
-        $sveaRows = [];
-        foreach ($sveaOrder->getCartItems() ?? [] as $sveaRow) {
-            $articleNumber = (string)$sveaRow->getArticleNumber();
-            $sveaRows[$articleNumber] = [
-                'qty' => ($sveaRows[$articleNumber]['qty'] ?? 0) + (int)$sveaRow->getQuantity(),
-                'price' => (int)round((float)$sveaRow->getUnitPrice()),
-            ];
-        }
-
-        // The rows the quote gives now, built like the rows sent to Svea (same article numbers and quantities).
-        // Items fails on an empty item list (duplicate SKU check), so an empty cart has no rows.
-        $quoteItems = $quote->getAllVisibleItems();
-        $quoteRows = $quoteItems ? $this->itemsFactory->create()->addItems($quoteItems)->getCart() : [];
-
-        foreach ($quoteRows as $quoteRow) {
-            $articleNumber = (string)$quoteRow->getArticleNumber();
-            $quoteQty = (int)$quoteRow->getQuantity();
-            $sveaQty = $sveaRows[$articleNumber]['qty'] ?? 0;
-            if ($quoteQty !== $sveaQty) {
-                $mismatches[] = sprintf('%s quantity %s, Svea order %s', $articleNumber, $quoteQty / 100, $sveaQty / 100);
-                continue;
-            }
-
-            $quotePrice = (int)round((float)$quoteRow->getUnitPrice());
-            if ($quotePrice !== $sveaRows[$articleNumber]['price']) {
-                $mismatches[] = sprintf(
-                    '%s unit price %s, Svea order %s',
-                    $articleNumber,
-                    $quotePrice / 100,
-                    $sveaRows[$articleNumber]['price'] / 100
-                );
-            }
+        $validatedFingerprint = $this->quoteFingerprint->getStored($quote);
+        if ($validatedFingerprint !== null
+            && !hash_equals($validatedFingerprint, $this->quoteFingerprint->calculate($quote))
+        ) {
+            $mismatches[] = 'cart changed after Svea\'s validation (items, quantities, prices or currency)';
         }
 
         return $mismatches;

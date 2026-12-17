@@ -70,4 +70,8 @@
             <column name="svea_client_order_id" />
         </constraint>
     </table>
+    <table name="quote" resource="checkout">
+        <column xsi:type="varchar" name="svea_validated_fingerprint" nullable="true" length="64"
+                comment="Svea Checkout: cart fingerprint stored when Svea validated the order" />
+    </table>
 </schema>

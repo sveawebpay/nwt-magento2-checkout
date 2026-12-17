@@ -21,6 +21,7 @@ use Svea\Checkout\Model\Client\DTO\GetOrderResponse;
 use Svea\Checkout\Model\Client\DTO\MerchantDataResponse;
 use Svea\Checkout\Model\PushRepository;
 use Svea\Checkout\Model\PushRepositoryFactory;
+use Svea\Checkout\Service\QuoteFingerprint;
 use Svea\Checkout\Service\SveaOrderQuoteMatcher;
 
 /**
@@ -164,6 +165,8 @@ class CallbackHashTest extends TestCase
         $this->setProperty($controller, 'sveaCheckoutContext', $this->createStub(CheckoutContext::class));
         $this->setProperty($controller, 'pushRepositoryFactory', $pushRepositoryFactory);
         $this->setProperty($controller, 'jsonResultFactory', $jsonResultFactory);
+        // SC-325: a valid callback stores the cart fingerprint
+        $this->setProperty($controller, 'quoteFingerprint', $this->createStub(QuoteFingerprint::class));
 
         return $controller;
     }

@@ -94,6 +94,7 @@
                 <item name="controller:order:validateorder" xsi:type="array">
                     <item name="productQty" xsi:type="object">Magento\CatalogInventory\Observer\ProductQty\Proxy</item>
                     <item name="stockValidator" xsi:type="object">Svea\Checkout\Service\StockValidator\Proxy</item>
+                    <item name="quoteFingerprint" xsi:type="object">Svea\Checkout\Service\QuoteFingerprint\Proxy</item>
                 </item>
             </argument>
         </arguments>

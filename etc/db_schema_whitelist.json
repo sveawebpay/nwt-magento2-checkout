@@ -57,5 +57,10 @@
             "SVEA_CHECKOUT_SESSION_STORE_ID_STORE_STORE_ID": true,
             "SVEA_CHECKOUT_SESSION_STORE_ID_SVEA_CLIENT_ORDER_ID": true
         }
+    },
+    "quote": {
+        "column": {
+            "svea_validated_fingerprint": true
+        }
     }
 }

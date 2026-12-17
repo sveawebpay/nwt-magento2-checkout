@@ -15,6 +15,7 @@ use Svea\Checkout\Model\CheckoutException;
 use Svea\Checkout\Model\Client\ClientException;
 use Svea\Checkout\Model\Client\DTO\GetOrderResponse;
 use Svea\Checkout\Model\Shipping\Carrier;
+use Svea\Checkout\Service\QuoteFingerprint;
 use Svea\Checkout\Service\StockValidator;
 
 class ValidateOrder extends Update implements UsesServiceContainerInterface, CsrfAwareActionInterface
@@ -29,6 +30,8 @@ class ValidateOrder extends Update implements UsesServiceContainerInterface, Csr
     private ProductQty $productQty;
 
     private StockValidator $stockValidator;
+
+    private QuoteFingerprint $quoteFingerprint;
 
     public function execute()
     {
@@ -102,6 +105,22 @@ class ValidateOrder extends Update implements UsesServiceContainerInterface, Csr
             return $result;
         } catch (\Exception $e) {
             $checkout->getLogger()->error("Validate Order Error: " . $e->getMessage());
+
+            $result->setHttpResponseCode(400);
+            $result->setData(['errorMessage' => "Could not place order", 'Valid' => false]);
+            return $result;
+        }
+
+        // The push compares the cart with this fingerprint before it creates the order (SC-325)
+        try {
+            $this->quoteFingerprint->store($quote);
+        } catch (\Exception $e) {
+            $checkout->getLogger()->error(sprintf(
+                "Validate Order Error: could not store the cart fingerprint. Quote ID: %s Svea order ID: %s Error: %s",
+                $quote->getId(),
+                $sveaOrderId,
+                $e->getMessage()
+            ));
 
             $result->setHttpResponseCode(400);
             $result->setData(['errorMessage' => "Could not place order", 'Valid' => false]);
@@ -319,6 +338,7 @@ class ValidateOrder extends Update implements UsesServiceContainerInterface, Csr
         $serviceContainer = $this->sveaCheckoutContext->getServiceContainer($this->getServiceContainerName());
         $this->productQty = $serviceContainer['productQty'];
         $this->stockValidator = $serviceContainer['stockValidator'];
+        $this->quoteFingerprint = $serviceContainer['quoteFingerprint'];
     }
 
     /**

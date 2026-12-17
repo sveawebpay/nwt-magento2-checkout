@@ -50,10 +50,10 @@ class PushQuoteMatchTest extends TestCase
             ->with(
                 $this->callback(fn (GetOrderResponse $sveaOrder) => $sveaOrder->getOrderId() === 9001),
                 $this->callback(fn (Quote $quote) => $quote->getId() === 12),
-                'grand total 1999, Svea order 1; SKU-1 quantity 2, Svea order 1'
+                'grand total 1999, Svea order 1; cart changed after Svea\'s validation (items, quantities, prices or currency)'
             );
         $controller = $this->makeController(
-            ['grand total 1999, Svea order 1', 'SKU-1 quantity 2, Svea order 1'],
+            ['grand total 1999, Svea order 1', 'cart changed after Svea\'s validation (items, quantities, prices or currency)'],
             false,
             $handler
         );
