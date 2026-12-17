@@ -113,7 +113,7 @@ class ValidateOrder extends Update implements UsesServiceContainerInterface, Csr
 
         // The push compares the cart with this fingerprint before it creates the order (SC-325)
         try {
-            $this->quoteFingerprint->store($quote);
+            $this->quoteFingerprint->store($quote, (string)$sveaOrder->getOrderId());
         } catch (\Exception $e) {
             $checkout->getLogger()->error(sprintf(
                 "Validate Order Error: could not store the cart fingerprint. Quote ID: %s Svea order ID: %s Error: %s",

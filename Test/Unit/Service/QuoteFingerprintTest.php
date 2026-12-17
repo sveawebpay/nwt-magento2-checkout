@@ -3,10 +3,11 @@
 namespace Svea\Checkout\Test\Unit\Service;
 
 use Magento\Framework\DB\Adapter\AdapterInterface;
+use Magento\Framework\DB\Select;
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\Item;
-use Magento\Quote\Model\ResourceModel\Quote as QuoteResource;
 use PHPUnit\Framework\TestCase;
+use Svea\Checkout\Model\ResourceModel\ValidatedCart as ValidatedCartResource;
 use Svea\Checkout\Service\QuoteFingerprint;
 
 /**
@@ -19,7 +20,7 @@ class QuoteFingerprintTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->fingerprint = new QuoteFingerprint($this->createStub(QuoteResource::class));
+        $this->fingerprint = new QuoteFingerprint($this->createStub(ValidatedCartResource::class));
     }
 
     public function testSameCartGivesSameFingerprint(): void
@@ -110,33 +111,92 @@ class QuoteFingerprintTest extends TestCase
         $this->assertSame($before, $after);
     }
 
-    public function testStoreWritesOnlyTheFingerprintColumn(): void
+    public function testStoreUpsertsTheFingerprintBySveaOrderId(): void
     {
         $quote = $this->makeQuote('SEK', 249.00, $this->makeItems());
         $expected = $this->fingerprint->calculate($quote);
 
         $connection = $this->createMock(AdapterInterface::class);
         $connection->expects($this->once())
-            ->method('update')
-            ->with('quote', ['svea_validated_fingerprint' => $expected], ['entity_id = ?' => 12])
+            ->method('insertOnDuplicate')
+            ->with(
+                'svea_validated_cart',
+                ['svea_order_id' => '9001', 'quote_id' => 12, 'fingerprint' => $expected],
+                ['quote_id', 'fingerprint']
+            )
             ->willReturn(1);
-        $quoteResource = $this->createMock(QuoteResource::class);
-        $quoteResource->method('getConnection')->willReturn($connection);
-        $quoteResource->method('getMainTable')->willReturn('quote');
-        $quoteResource->expects($this->never())->method('save');
 
-        (new QuoteFingerprint($quoteResource))->store($quote);
-
-        $this->assertSame($expected, $quote->getData('svea_validated_fingerprint'));
+        (new QuoteFingerprint($this->makeResource($connection)))->store($quote, '9001');
     }
 
-    public function testGetStoredReadsTheQuoteColumn(): void
+    public function testRepeatedValidationOverwritesTheRowOfTheSveaOrder(): void
     {
-        $quote = $this->makeQuote('SEK', 249.00, $this->makeItems());
-        $this->assertNull($this->fingerprint->getStored($quote));
+        // Svea can call the validation more than once for the same order: same key, latest cart wins
+        $before = $this->makeQuote('SEK', 249.00, [$this->makeItem(1, 'SKU-A', 1, 249.00)]);
+        $after = $this->makeQuote('SEK', 498.00, [$this->makeItem(1, 'SKU-A', 2, 498.00)]);
 
-        $quote->setData('svea_validated_fingerprint', str_repeat('a', 64));
-        $this->assertSame(str_repeat('a', 64), $this->fingerprint->getStored($quote));
+        $rows = [];
+        $connection = $this->createMock(AdapterInterface::class);
+        $connection->expects($this->exactly(2))
+            ->method('insertOnDuplicate')
+            ->willReturnCallback(function (string $table, array $data, array $fields) use (&$rows) {
+                $this->assertSame('svea_validated_cart', $table);
+                $this->assertSame(['quote_id', 'fingerprint'], $fields);
+                $rows[$data['svea_order_id']] = $data;
+                return 1;
+            });
+        $fingerprint = new QuoteFingerprint($this->makeResource($connection));
+
+        $fingerprint->store($before, '9001');
+        $fingerprint->store($after, '9001');
+
+        $this->assertSame(['9001'], array_map('strval', array_keys($rows)));
+        $this->assertSame(
+            ['svea_order_id' => '9001', 'quote_id' => 12, 'fingerprint' => $fingerprint->calculate($after)],
+            $rows['9001']
+        );
+    }
+
+    public function testGetStoredReadsTheFingerprintOfTheSveaOrder(): void
+    {
+        $select = $this->createMock(Select::class);
+        $select->expects($this->once())
+            ->method('from')
+            ->with('svea_validated_cart', ['fingerprint'])
+            ->willReturnSelf();
+        $select->expects($this->once())
+            ->method('where')
+            ->with('svea_order_id = ?', '9001')
+            ->willReturnSelf();
+        $connection = $this->createMock(AdapterInterface::class);
+        $connection->method('select')->willReturn($select);
+        $connection->expects($this->once())->method('fetchOne')->with($select)->willReturn(str_repeat('a', 64));
+
+        $this->assertSame(
+            str_repeat('a', 64),
+            (new QuoteFingerprint($this->makeResource($connection)))->getStored('9001')
+        );
+    }
+
+    public function testGetStoredIsNullWhenTheSveaOrderHasNoFingerprint(): void
+    {
+        $select = $this->createStub(Select::class);
+        $select->method('from')->willReturnSelf();
+        $select->method('where')->willReturnSelf();
+        $connection = $this->createStub(AdapterInterface::class);
+        $connection->method('select')->willReturn($select);
+        $connection->method('fetchOne')->willReturn(false);
+
+        $this->assertNull((new QuoteFingerprint($this->makeResource($connection)))->getStored('9001'));
+    }
+
+    private function makeResource(AdapterInterface $connection): ValidatedCartResource
+    {
+        $resource = $this->createStub(ValidatedCartResource::class);
+        $resource->method('getConnection')->willReturn($connection);
+        $resource->method('getMainTable')->willReturn('svea_validated_cart');
+
+        return $resource;
     }
 
     /**

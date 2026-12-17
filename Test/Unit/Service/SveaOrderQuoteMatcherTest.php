@@ -4,7 +4,7 @@ namespace Svea\Checkout\Test\Unit\Service;
 
 use Magento\Quote\Model\Quote;
 use Magento\Quote\Model\Quote\Item;
-use Magento\Quote\Model\ResourceModel\Quote as QuoteResource;
+use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 use Svea\Checkout\Model\Client\DTO\GetOrderResponse;
 use Svea\Checkout\Service\QuoteFingerprint;
@@ -18,14 +18,42 @@ class SveaOrderQuoteMatcherTest extends TestCase
 {
     private const CART_CHANGED = 'cart changed after Svea\'s validation (items, quantities, prices or currency)';
 
-    private QuoteFingerprint $fingerprint;
+    private const SVEA_ORDER_ID = 9001;
+
+    /**
+     * Real calculate(), getStored() returns $storedFingerprint for the Svea order
+     */
+    private QuoteFingerprint&MockObject $fingerprint;
+
+    private ?string $storedFingerprint = null;
 
     private SveaOrderQuoteMatcher $matcher;
 
     protected function setUp(): void
     {
-        $this->fingerprint = new QuoteFingerprint($this->createStub(QuoteResource::class));
+        $this->fingerprint = $this->getMockBuilder(QuoteFingerprint::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getStored'])
+            ->getMock();
+        $this->fingerprint->method('getStored')->willReturnCallback(
+            fn (string $sveaOrderId) => $sveaOrderId === (string)self::SVEA_ORDER_ID ? $this->storedFingerprint : null
+        );
         $this->matcher = new SveaOrderQuoteMatcher($this->fingerprint);
+    }
+
+    public function testStoredFingerprintIsLookedUpByTheSveaOrderId(): void
+    {
+        $fingerprint = $this->getMockBuilder(QuoteFingerprint::class)
+            ->disableOriginalConstructor()
+            ->onlyMethods(['getStored'])
+            ->getMock();
+        $fingerprint->expects($this->once())
+            ->method('getStored')
+            ->with((string)self::SVEA_ORDER_ID)
+            ->willReturn(null);
+
+        $quote = $this->makeQuote('SEK', 1.00, [$this->makeItem(1, 'f9-cheap', 1, 1.00)], null);
+        (new SveaOrderQuoteMatcher($fingerprint))->getMismatches($quote, $this->makeSveaOrder('SEK', 1.00));
     }
 
     public function testMatchingQuoteHasNoMismatches(): void
@@ -80,7 +108,7 @@ class SveaOrderQuoteMatcherTest extends TestCase
         $this->assertSame(['grand total 100, Svea order missing'], $mismatches);
     }
 
-    public function testQuoteWithoutStoredFingerprintIsCheckedOnCurrencyAndTotal(): void
+    public function testSveaOrderWithoutStoredFingerprintIsCheckedOnCurrencyAndTotal(): void
     {
         // Validated before the fingerprint was deployed: a changed cart with the same total passes
         $quote = $this->makeQuote('SEK', 100.00, [$this->makeItem(2, 'sku-b', 1, 100.00)], null);
@@ -101,13 +129,24 @@ class SveaOrderQuoteMatcherTest extends TestCase
      */
     private function validatedFingerprint(string $currency, float $grandTotal, array $items): string
     {
-        return $this->fingerprint->calculate($this->makeQuote($currency, $grandTotal, $items, null));
+        return $this->fingerprint->calculate($this->buildQuote($currency, $grandTotal, $items));
     }
 
     /**
      * @param Item[] $items
      */
     private function makeQuote(string $currency, float $grandTotal, array $items, ?string $storedFingerprint): Quote
+    {
+        // Stored for the Svea order, not on the quote
+        $this->storedFingerprint = $storedFingerprint;
+
+        return $this->buildQuote($currency, $grandTotal, $items);
+    }
+
+    /**
+     * @param Item[] $items
+     */
+    private function buildQuote(string $currency, float $grandTotal, array $items): Quote
     {
         $quote = $this->getMockBuilder(Quote::class)
             ->disableOriginalConstructor()
@@ -118,7 +157,6 @@ class SveaOrderQuoteMatcherTest extends TestCase
         $quote->setData([
             'quote_currency_code' => $currency,
             'grand_total' => $grandTotal,
-            'svea_validated_fingerprint' => $storedFingerprint,
         ]);
 
         return $quote;
@@ -150,7 +188,7 @@ class SveaOrderQuoteMatcherTest extends TestCase
         }
 
         return new GetOrderResponse((string)json_encode([
-            'OrderId' => 9001,
+            'OrderId' => self::SVEA_ORDER_ID,
             'Status' => 'Final',
             'Currency' => $currency,
             'MerchantData' => json_encode($merchantData),

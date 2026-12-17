@@ -38,7 +38,10 @@ class ValidateOrderFingerprintTest extends TestCase
         $fingerprint = $this->createMock(QuoteFingerprint::class);
         $fingerprint->expects($this->once())
             ->method('store')
-            ->with($this->callback(fn (Quote $quote) => $quote->getId() === self::QUOTE_ID));
+            ->with(
+                $this->callback(fn (Quote $quote) => $quote->getId() === self::QUOTE_ID),
+                (string)self::SVEA_ORDER_ID
+            );
         $pushRepo = $this->createMock(PushRepository::class);
         $pushRepo->method('get')->willThrowException(new NoSuchEntityException());
         $pushRepo->expects($this->once())->method('save');

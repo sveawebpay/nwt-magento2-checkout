@@ -3,33 +3,32 @@
 namespace Svea\Checkout\Service;
 
 use Magento\Quote\Model\Quote;
-use Magento\Quote\Model\ResourceModel\Quote as QuoteResource;
+use Svea\Checkout\Model\ResourceModel\ValidatedCart as ValidatedCartResource;
 
 /**
  * A hash of the parts of the cart the shopper pays for: currency, grand total and every visible item
  * (id, SKU, quantity, row total incl. tax, discount). ValidateOrder stores it when Svea's validation
  * callback accepts the cart; the push compares it with the cart it creates the order from (SC-325).
  *
+ * Stored per Svea order in svea_validated_cart, not on the quote and not in svea_checkout_session: the
+ * store switcher deletes the session rows, which would drop the fingerprint in a store/currency switch.
+ *
  * Built from the quote only, on purpose not from the rows sent to Svea, so order creation does not
  * depend on the Svea item collector.
  */
 class QuoteFingerprint
 {
-    public const COLUMN = 'svea_validated_fingerprint';
+    /**
+     * @var ValidatedCartResource
+     */
+    private $validatedCartResource;
 
     /**
-     * Writes only the fingerprint column: saving the quote would recollect the totals first
-     *
-     * @var QuoteResource
+     * @param ValidatedCartResource $validatedCartResource
      */
-    private $quoteResource;
-
-    /**
-     * @param QuoteResource $quoteResource
-     */
-    public function __construct(QuoteResource $quoteResource)
+    public function __construct(ValidatedCartResource $validatedCartResource)
     {
-        $this->quoteResource = $quoteResource;
+        $this->validatedCartResource = $validatedCartResource;
     }
 
     /**
@@ -67,30 +66,38 @@ class QuoteFingerprint
     }
 
     /**
-     * Stores the fingerprint of the quote as it is now
+     * Stores the fingerprint of the quote as it is now for the Svea order. Svea can call the validation
+     * more than once for the same order: the row of that order is then overwritten.
      *
      * @param Quote $quote
+     * @param string $sveaOrderId
      * @return void
      */
-    public function store(Quote $quote): void
+    public function store(Quote $quote, string $sveaOrderId): void
     {
-        $fingerprint = $this->calculate($quote);
-
-        $this->quoteResource->getConnection()->update(
-            $this->quoteResource->getMainTable(),
-            [self::COLUMN => $fingerprint],
-            ['entity_id = ?' => (int)$quote->getId()]
+        $this->validatedCartResource->getConnection()->insertOnDuplicate(
+            $this->validatedCartResource->getMainTable(),
+            [
+                'svea_order_id' => $sveaOrderId,
+                'quote_id' => (int)$quote->getId(),
+                'fingerprint' => $this->calculate($quote),
+            ],
+            ['quote_id', 'fingerprint']
         );
-        $quote->setData(self::COLUMN, $fingerprint);
     }
 
     /**
-     * @param Quote $quote
-     * @return string|null null when the quote was never validated with a fingerprint
+     * @param string $sveaOrderId
+     * @return string|null null when the Svea order was never validated with a fingerprint
      */
-    public function getStored(Quote $quote): ?string
+    public function getStored(string $sveaOrderId): ?string
     {
-        $fingerprint = (string)$quote->getData(self::COLUMN);
+        $connection = $this->validatedCartResource->getConnection();
+        $select = $connection->select()
+            ->from($this->validatedCartResource->getMainTable(), ['fingerprint'])
+            ->where('svea_order_id = ?', $sveaOrderId);
+
+        $fingerprint = (string)$connection->fetchOne($select);
 
         return $fingerprint !== '' ? $fingerprint : null;
     }

@@ -70,8 +70,20 @@
             <column name="svea_client_order_id" />
         </constraint>
     </table>
-    <table name="quote" resource="checkout">
-        <column xsi:type="varchar" name="svea_validated_fingerprint" nullable="true" length="64"
-                comment="Svea Checkout: cart fingerprint stored when Svea validated the order" />
+    <table name="svea_validated_cart" resource="default" engine="innodb" comment="Svea cart fingerprint from the validation callback">
+        <column xsi:type="int" name="entity_id" unsigned="true" nullable="false" identity="true" comment="Entity ID" />
+        <column xsi:type="varchar" name="svea_order_id" nullable="false" length="255" comment="Svea Order ID" />
+        <column xsi:type="int" name="quote_id" unsigned="true" nullable="false" comment="Quote ID" />
+        <column xsi:type="varchar" name="fingerprint" nullable="false" length="64" comment="Cart Fingerprint" />
+        <column xsi:type="timestamp" name="created_at" on_update="false" nullable="false" default="CURRENT_TIMESTAMP" comment="Created At" />
+        <column xsi:type="timestamp" name="updated_at" on_update="true" nullable="false" default="CURRENT_TIMESTAMP" comment="Updated At" />
+        <constraint xsi:type="primary" referenceId="PRIMARY">
+            <column name="entity_id" />
+        </constraint>
+        <constraint xsi:type="unique" referenceId="SVEA_VALIDATED_CART_SVEA_ORDER_ID">
+            <column name="svea_order_id" />
+        </constraint>
+        <constraint xsi:type="foreign" referenceId="SVEA_VALIDATED_CART_QUOTE_ID_QUOTE_ENTITY_ID" table="svea_validated_cart"
+            column="quote_id" referenceTable="quote" referenceColumn="entity_id" onDelete="CASCADE" />
     </table>
 </schema>

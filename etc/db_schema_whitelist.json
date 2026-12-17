@@ -58,9 +58,19 @@
             "SVEA_CHECKOUT_SESSION_STORE_ID_SVEA_CLIENT_ORDER_ID": true
         }
     },
-    "quote": {
+    "svea_validated_cart": {
         "column": {
-            "svea_validated_fingerprint": true
+            "entity_id": true,
+            "svea_order_id": true,
+            "quote_id": true,
+            "fingerprint": true,
+            "created_at": true,
+            "updated_at": true
+        },
+        "constraint": {
+            "PRIMARY": true,
+            "SVEA_VALIDATED_CART_SVEA_ORDER_ID": true,
+            "SVEA_VALIDATED_CART_QUOTE_ID_QUOTE_ENTITY_ID": true
         }
     }
 }

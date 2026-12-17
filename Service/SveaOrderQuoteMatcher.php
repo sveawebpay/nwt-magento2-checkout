@@ -14,8 +14,11 @@ use Svea\Checkout\Model\Client\DTO\GetOrderResponse;
  * fingerprint ValidateOrder stored when Svea's validation accepted it. The fingerprint catches changes
  * that keep the grand total (swapped item, changed quantity or price offset by a discount).
  *
- * Quotes validated before the fingerprint existed have none stored: for them only the currency and the
- * grand total are checked, so orders in progress during the deploy are not refused.
+ * The fingerprint is keyed by the Svea order, in its own table (svea_validated_cart), so a store switch,
+ * which deletes the svea_checkout_session rows, does not drop it.
+ *
+ * Svea orders validated before the fingerprint existed have none stored: for them only the currency and
+ * the grand total are checked, so orders in progress during the deploy are not refused.
  */
 class SveaOrderQuoteMatcher
 {
@@ -55,7 +58,7 @@ class SveaOrderQuoteMatcher
             $mismatches[] = sprintf('grand total %s, Svea order %s', $quoteTotal, $sveaTotal ?? 'missing');
         }
 
-        $validatedFingerprint = $this->quoteFingerprint->getStored($quote);
+        $validatedFingerprint = $this->quoteFingerprint->getStored((string)$sveaOrder->getOrderId());
         if ($validatedFingerprint !== null
             && !hash_equals($validatedFingerprint, $this->quoteFingerprint->calculate($quote))
         ) {
