@@ -183,6 +183,40 @@ class ConfirmationTest extends TestCase
         $this->assertReachesSuccessPage(self::RANDOM_HASH);
     }
 
+    public function testRefusedOrderSendsShopperToCartWithoutWaiting(): void
+    {
+        // SC-325: the push refused the order because the cart changed during the payment
+        $this->quote->setData('svea_hash', self::RANDOM_HASH);
+        $this->stubRequest(self::RANDOM_HASH);
+
+        $push = $this->createPartialMock(Push::class, []);
+        $push->setError(1);
+        $push->setErrorMsg('Quote 42 changed after Svea\'s validation.');
+        // Fetched once: the confirmation stops waiting for an order id
+        $this->pushRepo->expects($this->once())
+            ->method('get')
+            ->with(self::SVEA_ORDER_ID)
+            ->willReturn($push);
+
+        // The changed cart must not be paid again
+        $this->refHelper->expects($this->once())->method('unsetSessions')->with(true, true);
+        $this->checkoutSession->expects($this->once())->method('clearQuote')->willReturnSelf();
+
+        $this->controller->expects($this->never())->method('loadOrder');
+        $this->messageManager->expects($this->never())->method('addErrorMessage');
+        $this->messageManager->expects($this->once())
+            ->method('addWarningMessage')
+            ->with($this->callback(fn ($message) => (string)$message === 'We have received your payment'
+                . ' (Svea order 9001), but your cart was changed during the payment, so we could not complete'
+                . ' the order automatically. Our customer service will contact you. Please do not pay again.'));
+        $this->controller->expects($this->once())
+            ->method('_redirect')
+            ->with('checkout/cart')
+            ->willReturn($this->response);
+
+        $this->assertSame($this->response, $this->controller->execute());
+    }
+
     private function assertReachesSuccessPage(string $hash): void
     {
         $this->stubRequest($hash);

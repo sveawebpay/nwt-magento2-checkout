@@ -164,3 +164,4 @@
 "We'll email you an order confirmation with details and tracking info.","Saat tilausvahvistuksen sähköpostitse."
 "Svea Checkout could not be started. Please try again or contact customer service.","Svea Checkoutia ei voitu käynnistää. Yritä uudelleen tai ota yhteyttä asiakaspalveluun."
 "The checkout could not be updated. Please try again or contact customer service.","Kassaa ei voitu päivittää. Yritä uudelleen tai ota yhteyttä asiakaspalveluun."
+"We have received your payment (Svea order %1), but your cart was changed during the payment, so we could not complete the order automatically. Our customer service will contact you. Please do not pay again.","Olemme vastaanottaneet maksusi (Svea-tilaus %1), mutta ostoskoriasi muutettiin maksun aikana, joten emme voineet viimeistellä tilausta automaattisesti. Asiakaspalvelumme ottaa sinuun yhteyttä. Älä maksa uudelleen."

@@ -13,6 +13,8 @@ use Svea\Checkout\Model\CheckoutException;
 use Svea\Checkout\Model\Client\ClientException;
 use Svea\Checkout\Model\Client\DTO\GetOrderResponse;
 use Svea\Checkout\Model\PushRepository;
+use Svea\Checkout\Model\QuoteMismatchException;
+use Svea\Checkout\Service\RefusedPaymentHandler;
 use Svea\Checkout\Service\SveaOrderQuoteMatcher;
 
 class Push extends Checkout implements CsrfAwareActionInterface
@@ -53,6 +55,13 @@ class Push extends Checkout implements CsrfAwareActionInterface
 
             $result->setHttpResponseCode($orderId ? 200 : 400);
             $this->checkoutSession->setOrderPushInProgress(false);
+            return $result;
+        } catch (QuoteMismatchException $e) {
+            // The order was refused on purpose and the shop has been notified. Answer 200, so Svea
+            // stops retrying the push: a retry would get the same answer.
+            $this->checkoutSession->setOrderPushInProgress(false);
+            $result->setHttpResponseCode(200);
+            $this->getSveaCheckout()->getLogger()->error('Push Controller: Magento order refused: ' . $e->getMessage());
             return $result;
         } catch (\Exception $e) {
             $this->checkoutSession->setOrderPushInProgress(false);
@@ -101,6 +110,19 @@ class Push extends Checkout implements CsrfAwareActionInterface
         }
 
         return $quoteMatcher;
+    }
+
+    /**
+     * @return RefusedPaymentHandler
+     */
+    private function getRefusedPaymentHandler(): RefusedPaymentHandler
+    {
+        $handler = $this->sveaCheckoutContext->getServiceContainer('controller:order:push')['refusedPaymentHandler'] ?? null;
+        if (!$handler instanceof RefusedPaymentHandler) {
+            throw new \LogicException('The controller:order:push service container in di.xml has no refusedPaymentHandler.');
+        }
+
+        return $handler;
     }
 
     /**
@@ -181,6 +203,12 @@ class Push extends Checkout implements CsrfAwareActionInterface
             return $existingOrderId;
         }
 
+        // The order was already refused because the quote changed after Svea's validation, and the shop
+        // was notified. That is final: do not compare or notify again.
+        if ($push->getError()) {
+            throw new QuoteMismatchException(__('%1', (string)$push->getErrorMsg()));
+        }
+
         // try to create order here, when status is final, and we haven't created an order!
         if ($sveaOrder->getStatus() === "Final") {
             try {
@@ -257,7 +285,10 @@ class Push extends Checkout implements CsrfAwareActionInterface
             // the cart may have changed after Svea's validation callback, without the Svea order being updated
             $mismatches = $this->getQuoteMatcher()->getMismatches($quote, $sveaOrder);
             if ($mismatches) {
-                throw new CheckoutException(__(
+                // the Svea order is paid: flag the push, notify the shop and close the changed cart
+                $this->getRefusedPaymentHandler()->handle($sveaOrder, $quote, implode('; ', $mismatches));
+
+                throw new QuoteMismatchException(__(
                     'Quote %1 does not match Svea order %2: %3. Order not created, check the Svea order.',
                     $quote->getId(),
                     $sveaOrder->getOrderId(),

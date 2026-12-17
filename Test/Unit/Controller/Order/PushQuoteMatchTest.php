@@ -12,6 +12,8 @@ use Svea\Checkout\Model\CheckoutContext;
 use Svea\Checkout\Model\Client\DTO\GetOrderResponse;
 use Svea\Checkout\Model\Client\DTO\MerchantDataResponse;
 use Svea\Checkout\Model\CheckoutException;
+use Svea\Checkout\Model\QuoteMismatchException;
+use Svea\Checkout\Service\RefusedPaymentHandler;
 use Svea\Checkout\Service\SveaOrderQuoteMatcher;
 
 /**
@@ -37,6 +39,47 @@ class PushQuoteMatchTest extends TestCase
 
         $this->expectException(CheckoutException::class);
         $this->expectExceptionMessage('Quote 12 does not match Svea order 9001: grand total 1999, Svea order 1.');
+        $this->createMagentoOrder($controller);
+    }
+
+    public function testRefusedOrderIsHandledOnce(): void
+    {
+        $handler = $this->createMock(RefusedPaymentHandler::class);
+        $handler->expects($this->once())
+            ->method('handle')
+            ->with(
+                $this->callback(fn (GetOrderResponse $sveaOrder) => $sveaOrder->getOrderId() === 9001),
+                $this->callback(fn (Quote $quote) => $quote->getId() === 12),
+                'grand total 1999, Svea order 1; SKU-1 quantity 2, Svea order 1'
+            );
+        $controller = $this->makeController(
+            ['grand total 1999, Svea order 1', 'SKU-1 quantity 2, Svea order 1'],
+            false,
+            $handler
+        );
+        $controller->expects($this->never())->method('placeOrder');
+
+        $this->expectException(QuoteMismatchException::class);
+        $this->createMagentoOrder($controller);
+    }
+
+    public function testMatchingQuoteIsNotHandledAsRefused(): void
+    {
+        $handler = $this->createMock(RefusedPaymentHandler::class);
+        $handler->expects($this->never())->method('handle');
+        $controller = $this->makeController([], false, $handler);
+        $controller->method('placeOrder')->willReturn($this->createStub(Order::class));
+
+        $this->createMagentoOrder($controller);
+    }
+
+    public function testFailsClearlyWithoutRefusedPaymentHandlerConfig(): void
+    {
+        $controller = $this->makeController(['grand total 1999, Svea order 1'], false, null);
+        $controller->expects($this->never())->method('placeOrder');
+
+        $this->expectException(\LogicException::class);
+        $this->expectExceptionMessage('refusedPaymentHandler');
         $this->createMagentoOrder($controller);
     }
 
@@ -77,12 +120,24 @@ class PushQuoteMatchTest extends TestCase
     /**
      * @param string[] $mismatches
      * @param SveaOrderQuoteMatcher|null|false $matcher false: a matcher returning $mismatches
+     * @param RefusedPaymentHandler|null|false $handler false: a handler stub
      */
-    private function makeController(array $mismatches, $matcher = false): Push&MockObject
+    private function makeController(array $mismatches, $matcher = false, $handler = false): Push&MockObject
     {
         if ($matcher === false) {
             $matcher = $this->createStub(SveaOrderQuoteMatcher::class);
             $matcher->method('getMismatches')->willReturn($mismatches);
+        }
+        if ($handler === false) {
+            $handler = $this->createStub(RefusedPaymentHandler::class);
+        }
+
+        $services = [];
+        if ($matcher) {
+            $services['quoteMatcher'] = $matcher;
+        }
+        if ($handler) {
+            $services['refusedPaymentHandler'] = $handler;
         }
 
         $quote = $this->getMockBuilder(Quote::class)
@@ -95,7 +150,7 @@ class PushQuoteMatchTest extends TestCase
 
         $context = $this->createStub(CheckoutContext::class);
         $context->method('getServiceContainer')
-            ->willReturnMap([['controller:order:push', $matcher ? ['quoteMatcher' => $matcher] : []]]);
+            ->willReturnMap([['controller:order:push', $services]]);
 
         $controller = $this->getMockBuilder(Push::class)
             ->disableOriginalConstructor()
