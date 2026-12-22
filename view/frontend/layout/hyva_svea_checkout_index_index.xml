@@ -6,8 +6,9 @@
     <body>
         <referenceBlock name="topmenu_generic">
             <arguments>
-                <!-- The nonce attribute will be cached for scripts in the menu on Svea if we don't set this to 0 -->
-                <argument name="cache_lifetime" xsi:type="string">0</argument>
+                <!-- Disable block_html cache so the menu scripts get this request's CSP nonce.
+                     Must be boolean false: a "0" lifetime still reads the cached menu (see AbstractBlock::getCacheLifetime). -->
+                <argument name="cache_lifetime" xsi:type="boolean">false</argument>
             </arguments>
         </referenceBlock>
         <referenceBlock name="svea_checkout.sidebar" template="Svea_Checkout::hyva_compatibility/sidebar.phtml" />

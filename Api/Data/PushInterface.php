@@ -8,6 +8,8 @@ interface PushInterface
     const SVEA_ORDER_ID = 'sid';
     const MAGENTO_ORDER_ID = 'order_id';
     const CREATED_AT = 'created_at';
+    const ERROR = 'error';
+    const ERROR_MSG = 'error_msg';
 
     public function getId();
     public function setId($id);
@@ -20,4 +22,10 @@ interface PushInterface
 
     public function getOrderId();
     public function setOrderId($orderId);
+
+    public function getError();
+    public function setError($error);
+
+    public function getErrorMsg();
+    public function setErrorMsg($errorMsg);
 }

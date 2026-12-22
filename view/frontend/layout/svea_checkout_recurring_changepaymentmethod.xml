@@ -10,7 +10,8 @@
             </action>
         </referenceBlock>
         <referenceContainer name="content">
-            <block name="sveacheckout.recurring.changePaymentMethod" template="Svea_Checkout::order/recurring_change_payment_method.phtml">
+            <!-- Not FPC cacheable: a cached copy would skip the controller's order/token checks -->
+            <block name="sveacheckout.recurring.changePaymentMethod" template="Svea_Checkout::order/recurring_change_payment_method.phtml" cacheable="false">
                 <arguments>
                     <argument name="view_model" xsi:type="object">Svea\Checkout\ViewModel\Order\View\RecurringInfo\ChangePaymentMethod</argument>
                 </arguments>

@@ -45,6 +45,18 @@ class Push extends AbstractModel implements PushInterface
         return $this;
     }
 
+    public function setError($error)
+    {
+        $this->setData(self::ERROR, $error);
+        return $this;
+    }
+
+    public function setErrorMsg($errorMsg)
+    {
+        $this->setData(self::ERROR_MSG, $errorMsg);
+        return $this;
+    }
+
     public function getId()
     {
         return $this->getData(self::ENTITY_ID);
@@ -63,6 +75,16 @@ class Push extends AbstractModel implements PushInterface
     public function getCreatedAt()
     {
         return $this->getData(self::CREATED_AT);
+    }
+
+    public function getError()
+    {
+        return $this->getData(self::ERROR);
+    }
+
+    public function getErrorMsg()
+    {
+        return $this->getData(self::ERROR_MSG);
     }
 
     public function getAge()

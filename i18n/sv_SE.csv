@@ -212,3 +212,4 @@ Title,Titel
 "We'll email you an order confirmation with details and tracking info.","Du får en orderbekräftelse via mail."
 "Svea Checkout could not be started. Please try again or contact customer service.","Svea Checkout kunde inte startas. Försök igen eller kontakta kundtjänst."
 "The checkout could not be updated. Please try again or contact customer service.","Kassan kunde inte uppdateras. Försök igen eller kontakta kundtjänst."
+"We have received your payment (Svea order %1), but your cart was changed during the payment, so we could not complete the order automatically. Our customer service will contact you. Please do not pay again.","Vi har tagit emot din betalning (Svea order %1), men din varukorg ändrades under betalningen, så vi kunde inte slutföra ordern automatiskt. Vår kundtjänst kommer att kontakta dig. Betala inte igen."

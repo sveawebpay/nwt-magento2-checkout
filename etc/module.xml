@@ -8,6 +8,7 @@
             <module name="Magento_Reward"/>
             <module name="Magento_Widget"/>
             <module name="Magento_CatalogInventory" />
+            <module name="Magento_AdminNotification"/>
         </sequence>
     </module>
 </config>

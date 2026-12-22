@@ -236,7 +236,7 @@ class Items
                     ->setUnitPrice($unitPriceInclTaxes); // incl. tax price per item
 
                 if ($this->discountsPerItem && $item->getDiscountAmount()) {
-                    $orderItem->setDiscountAmount($this->addZeroes($item->getDiscountAmount()));
+                    $orderItem->setDiscountAmount($this->addZeroes($this->getItemDiscountInclTax($item, $vat)));
                 }
 
                 if (null !== $isFullDelivery) {
@@ -283,6 +283,33 @@ class Items
         }
 
         return $this;
+    }
+
+    /**
+     * The row discount as Svea expects it: including tax, like the unit price.
+     *
+     * Magento stores the discount excluding tax when discounts apply to prices excluding tax, so add the VAT
+     * the same way as for the shipping row and the grouped discount rows. When tax is applied before the
+     * discount, the discount carries no VAT and is used as it is.
+     *
+     * @param \Magento\Quote\Model\Quote\Item\AbstractItem|\Magento\Framework\DataObject $item
+     * @param float $vat
+     * @return float
+     */
+    private function getItemDiscountInclTax($item, $vat): float
+    {
+        $discountAmount = (float)$item->getDiscountAmount();
+        if ($vat == 0) {
+            return $discountAmount;
+        }
+
+        $taxAppliedBeforeDiscount =
+            abs($item->getRowTotalInclTax() - ($item->getRowTotal() + $item->getTaxAmount())) < .001;
+        if ($taxAppliedBeforeDiscount || $item->getDiscountTaxCompensationAmount() != 0) {
+            return $discountAmount;
+        }
+
+        return $discountAmount + $discountAmount * $vat / 100;
     }
 
     /**
@@ -413,8 +440,9 @@ class Items
      */
     public function addDiscounts($couponCode)
     {
-        if (false === $this->discountsPerItem) {
-            return;
+        // Separate discount rows are only for "Discounts per Item: No"; with "Yes" the rows carry the discount
+        if ($this->discountsPerItem) {
+            return $this;
         }
 
         foreach ($this->_discounts as $discount) {
